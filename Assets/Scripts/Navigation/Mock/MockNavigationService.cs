@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CampusNavigation.Pathfinding;
+using CampusNavigation.Navigation.Core;
 using UnityEngine;
 
 namespace CampusNavigation.Navigation.Mock
@@ -25,6 +26,8 @@ namespace CampusNavigation.Navigation.Mock
         private bool hasPose;
         private Vector3 userPosition;
         private float routeLength;
+        private readonly OffRouteDetector offRouteDetector = new();
+        private readonly IPathfindingService pathfinding;
 
         /// <summary>A waypoint counts as reached within this many meters (floor plane).</summary>
         public float WaypointReachedRadius { get; set; }
@@ -35,6 +38,9 @@ namespace CampusNavigation.Navigation.Mock
         public NavigationInstruction CurrentInstruction { get; private set; } = NavigationInstruction.None;
         public float RemainingDistance { get; private set; }
         public float Progress { get; private set; }
+        
+        //<summary> True when the user has deviated from the current route. </summary>
+        public bool IsOffRoute { get; private set; } 
 
         public Vector3 CurrentWaypoint =>
             CurrentRoute != null ? CurrentRoute.Waypoints[CurrentWaypointIndex] : Vector3.zero;
@@ -44,10 +50,11 @@ namespace CampusNavigation.Navigation.Mock
         public event Action<int> WaypointChanged;
         public event Action<NavigationInstruction> InstructionChanged;
 
-        public MockNavigationService(bool localizationReliable = true, float waypointReachedRadius = 1f)
+        public MockNavigationService(bool localizationReliable = true, float waypointReachedRadius = 1f, IPathfindingService pathfinding = null)
         {
             this.localizationReliable = localizationReliable;
             WaypointReachedRadius = waypointReachedRadius;
+            this.pathfinding = pathfinding;
         }
 
         public void StartNavigation(PathResult route)
@@ -61,6 +68,7 @@ namespace CampusNavigation.Navigation.Mock
             CurrentRoute = route;
             CurrentWaypointIndex = 0;
             hasPose = false;
+            IsOffRoute = false;
             routeLength = PolylineLength(route.Waypoints, 0);
 
             RouteChanged?.Invoke(route);
@@ -80,6 +88,14 @@ namespace CampusNavigation.Navigation.Mock
                 return;
 
             IReadOnlyList<Vector3> waypoints = CurrentRoute.Waypoints;
+            
+            bool wasOffRoute = IsOffRoute;
+            IsOffRoute = offRouteDetector.IsOffRoute(userPosition, waypoints);
+            
+            //Reroute only when the user first deviates from the route.
+            if (IsOffRoute && !wasOffRoute && TryReroute())
+                return;
+            
             int lastIndex = waypoints.Count - 1;
             bool advanced = false;
 
@@ -109,6 +125,11 @@ namespace CampusNavigation.Navigation.Mock
         public void SetLocalizationReliable(bool reliable)
         {
             localizationReliable = reliable;
+            
+            //Clear off-route status when tracking is unreliable.
+
+            if (!reliable)
+                IsOffRoute = false;
 
             switch (State)
             {
@@ -130,6 +151,7 @@ namespace CampusNavigation.Navigation.Mock
             CurrentRoute = null;
             CurrentWaypointIndex = 0;
             hasPose = false;
+            IsOffRoute = false;
             routeLength = 0f;
             RemainingDistance = 0f;
             Progress = 0f;
@@ -153,6 +175,30 @@ namespace CampusNavigation.Navigation.Mock
             Progress = 1f;
             SetInstruction(new NavigationInstruction(TurnDirection.Arrive, 0f, "You have arrived"));
             SetState(NavigationState.Arrived);
+        }
+
+        private bool TryReroute()
+        {
+            if (pathfinding == null || CurrentRoute == null)
+                return false;
+
+            if (CurrentRoute.NodeIds.Count == 0)
+                return false;
+            
+            string destinationNodeId = CurrentRoute.NodeIds[CurrentRoute.NodeIds.Count - 1];
+
+            PathResult newRoute = pathfinding.FindPathFromPosition(
+                userPosition, destinationNodeId);
+            if (!newRoute.Success || newRoute.Waypoints.Count == 0)
+                return false;
+            
+            StartNavigation(newRoute);
+            
+            // Prevent repeated rerouting until the user returns to route.
+
+            IsOffRoute = true;
+            
+            return true;
         }
 
         private void Refresh()

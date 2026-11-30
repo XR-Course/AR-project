@@ -873,6 +873,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CampusNavigation.Integration.DeviceNavigationProvider
   coordinateMapper: {fileID: 1571486779}
   trackingMonitor: {fileID: 1785863984}
+  pathfindingManager: {fileID: 1268634238}
   waypointReachedRadius: 0.75
 --- !u!4 &1268634240
 Transform:

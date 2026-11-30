@@ -1,5 +1,6 @@
 using CampusNavigation.Navigation;
 using CampusNavigation.Navigation.Mock;
+using CampusNavigation.Pathfinding;
 using UnityEngine;
 
 namespace CampusNavigation.Integration
@@ -9,12 +10,13 @@ namespace CampusNavigation.Integration
     {
         [SerializeField] private CoordinateMapper coordinateMapper;
         [SerializeField] private LocalizationTrackingMonitor trackingMonitor;
+        [SerializeField] private PathfindingManager pathfindingManager;
         [SerializeField] private float waypointReachedRadius = 0.75f;
 
         private MockNavigationService service;
 
         public INavigationService NavigationService =>
-            service ??= new MockNavigationService(false, waypointReachedRadius);
+            service ??= new MockNavigationService(false, waypointReachedRadius,  pathfindingManager);
 
         private void Update()
         {

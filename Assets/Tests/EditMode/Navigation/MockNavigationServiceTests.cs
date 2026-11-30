@@ -227,5 +227,54 @@ namespace CampusNavigation.Navigation.Tests
         {
             Assert.AreEqual(expected, MockNavigationService.ClassifyTurn(angle));
         }
+
+        [Test]
+        public void UpdatePose_UserOutsideRoute_IsOffRoute()
+        {
+            var nav = new MockNavigationService();
+            nav.StartNavigation(RouteToXrLab());
+            
+            // User is 5m away from the first route segment
+            
+            nav.UpdatePose(At(new Vector3(5f, 0f, -5f)));
+            
+            Assert.IsTrue(nav.IsOffRoute);
+        }
+        
+        [Test]
+        public void UpdatePose_UserOffRoute_RecalculatesRoute()
+        {
+            var nav = new MockNavigationService(pathfinding: pathfinding);
+            PathResult origanalRoute = RouteToXrLab();
+            nav.StartNavigation(origanalRoute);
+            
+            //User deviates from the planned route
+            nav.UpdatePose(At(new Vector3(15f, 0, 0)));
+            
+            Assert.AreNotSame(origanalRoute, nav.CurrentRoute);
+            Assert.IsTrue(nav.CurrentRoute.Success);
+            Assert.AreEqual(MockCampusMap.XrLab,
+                nav.CurrentRoute.NodeIds[nav.CurrentRoute.NodeIds.Count -1]);
+            Assert.AreEqual(NavigationState.Navigating, nav.State);
+        }
+
+        [Test]
+        public void UpdatePose_StillOffRoute_DoesNotRerouteAgain()
+        {
+            var nav = new MockNavigationService(pathfinding: pathfinding);
+            nav.StartNavigation(RouteToXrLab());
+
+            int routeChanges = 0;
+            nav.RouteChanged += _ => routeChanges++;
+            
+            // Repeated poses outside the walkable route.
+            Vector3 position = new Vector3(15f, 0f, -5f);
+            
+            nav.UpdatePose(At(position));
+            nav.UpdatePose(At(position));
+            nav.UpdatePose(At(position));
+            
+            Assert.AreEqual(1, routeChanges);
+        }
     }
 }
